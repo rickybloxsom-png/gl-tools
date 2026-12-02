@@ -23,11 +23,12 @@ const params = [
 
   // Depth
   { key: 'depthFrom', label: 'Depth from', type: 'select', ui: 'segmented', group: 'Depth', essential: true, default: 'portrait',
-    options: [['brightness', 'Brightness'], ['portrait', 'Portrait'], ['ground', 'Ground']] },
+    options: [['portrait', 'Subject'], ['brightness', 'Brightness'], ['ground', 'Ground']] },
   { key: 'depth', label: 'Depth', type: 'range', min: 0, max: 1.5, step: 0.01, unit: '%', snap: [0], group: 'Depth', essential: true, default: 0.55 },
   { key: 'smooth', label: 'Smoothing', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', group: 'Depth', essential: true, default: 0.4 },
   { key: 'detail', label: 'Surface detail', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', group: 'Depth', default: 0.35 },
-  { key: 'cut', label: 'Remove background', type: 'range', min: 0, max: 0.95, step: 0.01, unit: '%', snap: [0], group: 'Depth', essential: true, default: 0 },
+  { key: 'cut', label: 'Remove background', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Depth', essential: true, default: 0 },
+  { key: 'bgTol', label: 'Background match', type: 'range', min: 0.02, max: 0.5, step: 0.01, unit: '%', group: 'Depth', default: 0.12, when: (P) => P.cut > 0 || P.depthFrom === 'portrait' },
   { key: 'invertDepth', label: 'Invert depth', type: 'toggle', group: 'Depth', default: false },
   { key: 'showDepth', label: 'Show depth map', type: 'toggle', group: 'Depth', default: false },
 
@@ -37,7 +38,11 @@ const params = [
   { key: 'sizeBy', label: 'Size by', type: 'select', ui: 'segmented', group: 'Points', essential: true, default: 'even',
     options: [['even', 'Even'], ['depth', 'Depth'], ['brightness', 'Brightness']] },
   { key: 'sizeAmount', label: 'Size range', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', group: 'Points', default: 0.7, when: (P) => P.sizeBy !== 'even' },
-  { key: 'pointShape', label: 'Shape', type: 'select', ui: 'segmented', group: 'Points', default: 'circle', options: [['circle', 'Circle'], ['square', 'Square']] },
+  { key: 'pointShape', label: 'Shape', type: 'select', ui: 'segmented', group: 'Points', essential: true, default: 'square', options: [['square', 'Square'], ['circle', 'Circle']] },
+  // Which way the squares face: always at the camera, along the subject's own forward direction
+  // (they turn with the cloud and foreshorten), or tilted to follow the depth surface.
+  { key: 'facing', label: 'Squares face', type: 'select', ui: 'segmented', group: 'Points', essential: true, default: 'subject',
+    options: [['camera', 'Camera'], ['subject', 'Forward'], ['surface', 'Surface']], when: (P) => P.pointShape === 'square' },
   { key: 'scatter', label: 'Scatter', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Points', default: 0 },
   { key: 'minSize', label: 'Skip dark points', type: 'range', min: 0, max: 0.9, step: 0.01, unit: '%', snap: [0], group: 'Points', default: 0, when: (P) => P.sizeBy === 'brightness' },
 
@@ -55,7 +60,9 @@ const params = [
   { key: 'ink', label: 'Point colour', type: 'color', group: 'Colour', essential: true, default: '#f5f4f3', when: (P) => P.colorMode !== 'image' },
   { key: 'ink2', label: 'Far colour', type: 'color', group: 'Colour', default: '#555552', when: (P) => P.colorMode === 'depth' },
   { key: 'boost', label: 'Colour boost', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', group: 'Colour', default: 0.2, when: (P) => P.colorMode === 'image' },
+  { key: 'exposure', label: 'Exposure', type: 'range', min: -1, max: 1, step: 0.01, snap: [0], group: 'Colour', default: 0, when: (P) => P.colorMode === 'image' },
   { key: 'fog', label: 'Depth fade', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Colour', default: 0.25 },
+  { key: 'fadeBottom', label: 'Fade bottom', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Colour', default: 0 },
 
   // Motion
   { key: 'sway', label: 'Sway', type: 'range', min: 0, max: 60, step: 1, unit: '°', group: 'Motion', default: 0 },
@@ -64,6 +71,9 @@ const params = [
 ];
 
 const starters = [
+  // After the reference: forward-facing squares in the photo's own colours on white, fading out at the chest.
+  { label: 'Sculpt', params: { source: 'image', image: SAMPLE, aspect: '4:5', bg: '#ffffff', colorMode: 'image', boost: 0, depthFrom: 'portrait', depth: 0.7,
+    cut: 0.5, pointShape: 'square', facing: 'surface', density: 120, pointSize: 1.05, yaw: -34, pitch: 0, persp: 0.3, fog: 0, fadeBottom: 0.55, detail: 0.5, exposure: -0.3 } },
   // (Not 'Portrait': the app renames any preset of that name to Offset's 'Shape fill'.)
   { label: 'Head', params: { source: 'image', image: SAMPLE, aspect: '1:1', yaw: -32, pitch: 10, density: 150, depthFrom: 'portrait' } },
   { label: 'Halftone', params: { source: 'image', image: SAMPLE, aspect: '1:1', yaw: -50, pitch: 18, density: 110, sizeBy: 'brightness', sizeAmount: 0.95, pointSize: 1.8, colorMode: 'mono', depth: 0.8, cut: 0.2 } },
@@ -154,11 +164,43 @@ function boxBlur(src, w, h, r) {
 
 const blur = (a, w, h, r) => boxBlur(boxBlur(a, w, h, r), w, h, r); // two passes ≈ a soft Gaussian
 
+function subjectMask(rgb, alpha, gw, gh, tol) {
+  const n = gw * gh;
+  // Background colour: the median of the border pixels.
+  const border = [[], [], []];
+  for (let x = 0; x < gw; x++) for (const y of [0, gh - 1]) { const i = y * gw + x; for (let c = 0; c < 3; c++) border[c].push(rgb[i * 3 + c]); }
+  for (let y = 0; y < gh; y++) for (const x of [0, gw - 1]) { const i = y * gw + x; for (let c = 0; c < 3; c++) border[c].push(rgb[i * 3 + c]); }
+  const med = border.map((a) => a.sort((p, q) => p - q)[a.length >> 1]);
+  const diff = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    diff[i] = alpha[i] < 0.1 ? 0
+      : Math.max(Math.abs(rgb[i * 3] - med[0]), Math.abs(rgb[i * 3 + 1] - med[1]), Math.abs(rgb[i * 3 + 2] - med[2])) / 255;
+  }
+  const d = blur(diff, gw, gh, 1);
+  // Flood the background in from the border through pixels that match it; whatever it can't
+  // reach is subject, so a white highlight inside the face stays part of the face.
+  const bg = new Uint8Array(n);
+  const stack = [];
+  const push = (i) => { if (!bg[i] && d[i] < tol) { bg[i] = 1; stack.push(i); } };
+  for (let x = 0; x < gw; x++) { push(x); push((gh - 1) * gw + x); }
+  for (let y = 0; y < gh; y++) { push(y * gw); push(y * gw + gw - 1); }
+  while (stack.length) {
+    const i = stack.pop(), x = i % gw;
+    if (x > 0) push(i - 1);
+    if (x < gw - 1) push(i + 1);
+    if (i >= gw) push(i - gw);
+    if (i < n - gw) push(i + gw);
+  }
+  const m = new Float32Array(n);
+  for (let i = 0; i < n; i++) m[i] = bg[i] ? 0 : 1;
+  return blur(m, gw, gh, 1); // soften the outline a touch
+}
+
 function sample(P, src) {
   const long = Math.round(clamp(P.density, 8, 600));
   const gw = src.w >= src.h ? long : Math.max(2, Math.round((long * src.w) / src.h));
   const gh = src.w >= src.h ? Math.max(2, Math.round((long * src.h) / src.w)) : long;
-  const key = [src.id, gw, gh, src.mirror, P.depthFrom, P.smooth, P.detail, P.invertDepth].join('|');
+  const key = [src.id, gw, gh, src.mirror, P.depthFrom, P.smooth, P.detail, P.invertDepth, P.cut, P.bgTol].join('|');
   if (!src.live && frame.key === key) return frame;
 
   scv.width = gw;
@@ -176,37 +218,42 @@ function sample(P, src) {
     alpha[i] = px[i * 4 + 3] / 255;
   }
 
-  // Base depth: a smooth field the picture sits on. Near = 1, far = 0.
-  const R = Math.max(1, Math.round(Math.max(gw, gh) * (0.01 + P.smooth * 0.09)));
+  // Subject: everything that differs from the background colour (read from the picture's border),
+  // with enclosed gaps (highlights, a white collar) filled. 1 = subject, 0 = background.
+  const subject = subjectMask(rgb, alpha, gw, gh, P.bgTol ?? 0.12);
+
+  // Base depth, near = 1 and far = 0.
+  const side = Math.max(gw, gh);
+  const R = Math.max(1, Math.round(side * (0.01 + P.smooth * 0.09)));
   const soft = blur(lum, gw, gh, R);
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < n; i++) { lo = Math.min(lo, soft[i]); hi = Math.max(hi, soft[i]); }
   const span = hi - lo || 1;
   const fine = blur(lum, gw, gh, 1);
+  let dome = null;
+  if (P.depthFrom === 'portrait') {
+    // Inflate the silhouette: blurring the mask heavily makes a rounded form, highest in the middle
+    // of the subject and falling away at its outline, whatever the lighting.
+    const Rd = Math.max(2, Math.round(side * (0.05 + P.smooth * 0.06)));
+    dome = blur(blur(subject, gw, gh, Rd), gw, gh, Rd);
+    let m = 0;
+    for (let i = 0; i < n; i++) { dome[i] *= subject[i]; m = Math.max(m, dome[i]); }
+    for (let i = 0; i < n; i++) dome[i] = Math.sqrt(dome[i] / (m || 1)); // rounder shoulders
+  }
   const depth = new Float32Array(n);
   for (let y = 0; y < gh; y++) {
     for (let x = 0; x < gw; x++) {
       const i = y * gw + x;
-      const nx = (x + 0.5) / gw - 0.5, ny = (y + 0.5) / gh - 0.5;
+      const ny = (y + 0.5) / gh - 0.5;
       const b = (soft[i] - lo) / span; // brightness, stretched to 0…1
       let base;
-      if (P.depthFrom === 'portrait') {
-        // A head-and-shoulders dome: centre and the upper middle come forward, edges fall away.
-        const head = Math.exp(-((nx * nx) / 0.07 + ((ny + 0.08) * (ny + 0.08)) / 0.11));
-        const body = Math.exp(-((nx * nx) / 0.16 + ((ny - 0.42) * (ny - 0.42)) / 0.05)) * 0.7;
-        // Brightness only shapes the subject, so a bright wall behind doesn't come forward.
-        const dome = Math.max(head, body);
-        base = 0.6 * dome + 0.4 * b * (0.3 + 0.7 * dome);
-      } else if (P.depthFrom === 'ground') {
-        // A floor running away from the viewer: the bottom of the frame is nearest.
-        base = 0.65 * (ny + 0.5) + 0.35 * b;
-      } else {
-        base = b;
-      }
+      if (dome) base = 0.08 + 0.8 * dome[i] + 0.12 * (b - 0.5) * subject[i]; // light only nudges it
+      else if (P.depthFrom === 'ground') base = 0.65 * (ny + 0.5) + 0.35 * b; // floor: bottom nearest
+      else base = b;
       const relief = (fine[i] - soft[i]) * 2.2 * P.detail;
       let d = clamp(base + relief, 0, 1);
       if (P.invertDepth) d = 1 - d;
-      depth[i] = alpha[i] < 0.1 ? -1 : d; // transparent pixels make no points
+      depth[i] = alpha[i] < 0.1 || subject[i] < P.cut ? -1 : d; // no point: transparent or removed background
     }
   }
   frame = { key, gw, gh, rgb, lum, depth };
@@ -245,7 +292,15 @@ function render(p, P, env) {
   const showDepth = P.showDepth;
   const rand = (i) => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
-  const pts = []; // [sx, sy, r, z, R, G, B]
+  const pts = []; // [sx, sy, r, z, R, G, B, bottomFade, gx, gy, gz, sizeScale, cell]
+  const K = 13;
+  // orbit: yaw about the vertical axis, then tilt about the horizontal; returns [sx, sy, depth, scale]
+  const proj = (gx, gy, gz) => {
+    const x1 = gx * cy + gz * sy, z1 = -gx * sy + gz * cy;
+    const y2 = gy * cp - z1 * sp, z2 = gy * sp + z1 * cp;
+    const f = D === Infinity ? 1 : D / (D - z2);
+    return [ox + x1 * f * fit, oy + y2 * f * fit, z2, f];
+  };
   let zMin = Infinity, zMax = -Infinity;
   for (let y = 0; y < gh; y++) {
     for (let x = 0; x < gw; x++) {
@@ -263,10 +318,7 @@ function render(p, P, env) {
       let gx = x + 0.5 - gw / 2, gy = y + 0.5 - gh / 2;
       if (P.scatter) { gx += (rand(i) - 0.5) * P.scatter; gy += (rand(i + 7.1) - 0.5) * P.scatter; }
       const gz = (d - 0.5) * zScale;
-      // orbit: yaw about the vertical axis, then tilt about the horizontal
-      const x1 = gx * cy + gz * sy, z1 = -gx * sy + gz * cy;
-      const y2 = gy * cp - z1 * sp, z2 = gy * sp + z1 * cp;
-      const f = D === Infinity ? 1 : D / (D - z2);
+      const [sx0, sy0, z2, f] = proj(gx, gy, gz);
       if (f <= 0) continue;
       const r = baseR * s * f;
       let R, G, B;
@@ -276,8 +328,11 @@ function render(p, P, env) {
       else {
         R = rgb[i * 3]; G = rgb[i * 3 + 1]; B = rgb[i * 3 + 2];
         if (P.boost) { const m = (R + G + B) / 3, k = 1 + P.boost * 1.5; R = m + (R - m) * k; G = m + (G - m) * k; B = m + (B - m) * k; R *= 1 + P.boost * 0.35; G *= 1 + P.boost * 0.35; B *= 1 + P.boost * 0.35; }
+        if (P.exposure) { const e = Math.pow(2, P.exposure * 1.6); R *= e; G *= e; B *= e; }
       }
-      pts.push(ox + x1 * f * fit, oy + y2 * f * fit, r, z2, R, G, B);
+      // Bottom fade: the lower part of the picture melts into the background.
+      const fb = P.fadeBottom > 0 ? clamp(((y + 0.5) / gh - (1 - P.fadeBottom * 0.7)) / (P.fadeBottom * 0.7), 0, 1) : 0;
+      pts.push(sx0, sy0, r, z2, R, G, B, fb, gx, gy, gz, s, i);
       if (z2 < zMin) zMin = z2;
       if (z2 > zMax) zMax = z2;
     }
@@ -285,34 +340,66 @@ function render(p, P, env) {
   if (!pts.length) return { status: 'ok' };
 
   // Far points first. Colours are grouped into buckets per depth slice so each fill is one path.
-  const N = pts.length / 7;
+  const N = pts.length / K;
   const idx = new Uint32Array(N);
   for (let k = 0; k < N; k++) idx[k] = k;
-  idx.sort((a, b) => pts[a * 7 + 3] - pts[b * 7 + 3]);
+  idx.sort((a, b) => pts[a * K + 3] - pts[b * K + 3]);
   const SLICES = 10;
   const zr = zMax - zMin || 1;
   const fog = P.fog;
   const square = P.pointShape === 'square';
+  const facing = square ? P.facing || 'subject' : 'camera';
+  const half = 0.42 * P.pointSize; // half a square's side, in grid cells
+  // Depth slope at a cell, in grid units, for squares that follow the surface.
+  const slope = (c, dx, dy) => {
+    const x = c % gw, y = (c - x) / gw;
+    const at = (xx, yy) => (xx < 0 || yy < 0 || xx >= gw || yy >= gh ? -1 : depth[yy * gw + xx]);
+    const a = at(x - dx, y - dy), b = at(x + dx, y + dy), m = depth[c];
+    const lo = a < 0 ? m : a, hi = b < 0 ? m : b;
+    return clamp(((hi - lo) / (a < 0 || b < 0 ? 1 : 2)) * zScale, -2.5, 2.5); // steep edges would smear
+  };
   let slice = -1, buckets = new Map();
   const flush = () => {
-    for (const [col, list] of buckets) square ? p.rects(list, col, 1) : p.circles(list, col, 1);
+    for (const [key, list] of buckets) {
+      const [col, a] = key.split('|');
+      const op = a ? Number(a) : 1;
+      if (facing !== 'camera') p.polys(list, col, op);
+      else if (square) p.rects(list, col, op);
+      else p.circles(list, col, op);
+    }
     buckets = new Map();
   };
   for (let k = 0; k < N; k++) {
-    const j = idx[k] * 7;
+    const j = idx[k] * K;
     const near = (pts[j + 3] - zMin) / zr; // 0 far … 1 near
     const sl = Math.min(SLICES - 1, Math.floor(near * SLICES));
     if (sl !== slice) { flush(); slice = sl; }
-    const fade = fog * (1 - near) * 0.85;
+    const fade = 1 - (1 - fog * (1 - near) * 0.85) * (1 - pts[j + 7]);
+    if (fade >= 0.995) continue;
     let R = pts[j + 4], G = pts[j + 5], B = pts[j + 6];
-    if (fade > 0 && !env.transparent) { R += (bgc[0] - R) * fade; G += (bgc[1] - G) * fade; B += (bgc[2] - B) * fade; }
+    let alpha = '';
+    if (fade > 0) {
+      // Fade into the background colour; with a transparent export, fade out instead.
+      if (env.transparent) alpha = (Math.round((1 - fade) * 12) / 12).toFixed(3);
+      else { R += (bgc[0] - R) * fade; G += (bgc[1] - G) * fade; B += (bgc[2] - B) * fade; }
+    }
     // quantise to 32 levels a channel so similar colours share one path
-    const col = toHex((Math.round(R / 8) * 8), (Math.round(G / 8) * 8), (Math.round(B / 8) * 8));
-    let list = buckets.get(col);
-    if (!list) buckets.set(col, (list = []));
+    const key = toHex(Math.round(R / 8) * 8, Math.round(G / 8) * 8, Math.round(B / 8) * 8) + (alpha ? `|${alpha}` : '');
+    let list = buckets.get(key);
+    if (!list) buckets.set(key, (list = []));
     const r = pts[j + 2];
-    if (square) list.push(pts[j] - r, pts[j + 1] - r, r * 2, r * 2);
-    else list.push(pts[j], pts[j + 1], r);
+    if (facing === 'camera') {
+      if (square) list.push(pts[j] - r, pts[j + 1] - r, r * 2, r * 2);
+      else list.push(pts[j], pts[j + 1], r);
+      continue;
+    }
+    // Squares in 3D: two edge vectors, flat to the subject (Forward) or tilted along the depth
+    // surface (Surface), so neighbouring squares meet like tiles and turn with the cloud.
+    const gx = pts[j + 8], gy = pts[j + 9], gz = pts[j + 10], a = half * pts[j + 11], c = pts[j + 12];
+    const ux = a, uz = facing === 'surface' ? slope(c, 1, 0) * a : 0;
+    const vy = a, vz = facing === 'surface' ? slope(c, 0, 1) * a : 0;
+    const q = [proj(gx - ux, gy - vy, gz - uz - vz), proj(gx + ux, gy - vy, gz + uz - vz), proj(gx + ux, gy + vy, gz + uz + vz), proj(gx - ux, gy + vy, gz - uz + vz)];
+    list.push([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]]);
   }
   flush();
   return { status: 'ok' };
@@ -326,7 +413,7 @@ export default {
   starters,
   groupOrder: ['Format', 'Source', 'Depth', 'Points', 'Camera', 'Colour', 'Motion'],
   seedGroup: 'Hidden',
-  starterSet: 1,
+  starterSet: 3, // bump when the presets change
   orbitDrag: { x: 'yaw', y: 'pitch' },
   acceptsMedia: (file) => (file.type.startsWith('video') ? 'video' : file.type.startsWith('image') ? 'image' : null),
   isVideo: (P) => isVideo(P),
