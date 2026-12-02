@@ -8,10 +8,11 @@ import steps from './tools/steps.js';
 import dimension from './tools/dimension.js';
 import dataform from './tools/dataform.js';
 import disaggregation from './tools/disaggregation.js';
+import pointcloud from './tools/pointcloud.js';
 
 // ---------------------------------------------------------------- tools
 
-const TOOLS = [steps, dataform, dimension, disaggregation];
+const TOOLS = [steps, dataform, dimension, disaggregation, pointcloud];
 
 const ASPECTS = {
   '16:9': 16 / 9, '1.91:1': 1.91, '4:3': 4 / 3, '1:1': 1,
@@ -384,6 +385,8 @@ const HINTS = {
   empty: (P) => (P.source === 'video' ? 'Upload a video to start' : 'Upload an image to start'),
   loading: () => 'Loading media…',
   missing: () => 'This file isn’t stored in this browser. Upload it again.',
+  'camera-wait': () => 'Allow camera access to start',
+  'camera-off': () => 'The camera isn’t available here. Upload an image or video instead.',
 };
 
 function showStageStatus(status) {
@@ -393,7 +396,7 @@ function showStageStatus(status) {
   stageHint.hidden = false;
   stageHint.replaceChildren();
   stageHint.append(el('p', '', fn(P)));
-  if (status !== 'loading') {
+  if (status !== 'loading' && status !== 'camera-wait') {
     const b = el('button', 'btn', P.source === 'video' ? 'Upload video' : 'Upload image');
     b.onclick = () => pickFile(P.source === 'video' ? 'video/*' : 'image/*');
     stageHint.append(b);
@@ -444,6 +447,7 @@ function draw() {
 }
 
 let last = performance.now();
+let liveTool = null;
 function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -451,6 +455,12 @@ function tick(now) {
     if (!currentVideo()) time += dt;
     dirty = true;
   }
+  // Tools with a live input (the Point Cloud webcam) redraw every frame while it runs, and are
+  // told when they stop being the current tool so they can release the camera.
+  const lt = tool().live ? tool() : null;
+  if (liveTool && liveTool !== lt) liveTool.live(null);
+  liveTool = lt;
+  if (lt && !exporting && lt.live(params())) dirty = true;
   if (dirty && !exporting) {
     dirty = false;
     draw();
