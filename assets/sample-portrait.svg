@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <!-- Simple sample portrait for the Shape fill preset: head and shoulders, lit from the right. -->
+  <defs>
+    <radialGradient id="face" cx="0.68" cy="0.48" r="0.75">
+      <stop offset="0" stop-color="#77726a"/>
+      <stop offset="0.35" stop-color="#57554f"/>
+      <stop offset="0.7" stop-color="#3b3f3e"/>
+      <stop offset="1" stop-color="#1d2121"/>
+    </radialGradient>
+    <linearGradient id="neck" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1f2323"/>
+      <stop offset="0.55" stop-color="#4a4d4b"/>
+      <stop offset="0.85" stop-color="#6c6861"/>
+      <stop offset="1" stop-color="#7d7a74"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="0.3">
+      <stop offset="0" stop-color="#151818"/>
+      <stop offset="0.6" stop-color="#262a2a"/>
+      <stop offset="1" stop-color="#3a3f3f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="1000" fill="#7d8987"/>
+  <!-- shoulders -->
+  <path d="M0 1000 C 40 860 220 780 380 760 L 640 760 C 820 790 960 880 1000 1000 Z" fill="url(#body)"/>
+  <!-- neck -->
+  <path d="M390 600 C 400 690 380 760 360 790 L 660 790 C 640 740 640 670 650 600 Z" fill="url(#neck)"/>
+  <!-- head -->
+  <path d="M300 420 C 300 250 410 150 540 150 C 680 150 760 250 760 390 C 760 440 750 470 770 500
+           C 790 540 760 560 745 575 C 750 610 735 640 700 650 C 690 690 650 720 590 720
+           C 500 720 420 690 380 620 C 330 560 300 500 300 420 Z" fill="url(#face)"/>
+  <!-- hair -->
+  <path d="M300 430 C 290 260 400 140 545 140 C 650 140 720 190 745 260 C 680 240 600 245 530 280
+           C 460 315 420 380 405 460 C 380 470 340 470 300 430 Z" fill="#1a1d1d"/>
+  <!-- ear -->
+  <ellipse cx="400" cy="480" rx="34" ry="58" fill="#2c302f"/>
+</svg>
