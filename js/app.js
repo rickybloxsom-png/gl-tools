@@ -38,7 +38,7 @@ const GROUP_ORDER = ['Format', 'Source', 'Pattern', 'Warp', 'Composition', 'Colo
 
 for (const tl of TOOLS) {
   // The Variation seed sits in each tool's own group (Pattern for Offset, Array for Dimension).
-  const tail = COMMON_TAIL.map((d) => ({ ...d, group: tl.seedGroup || d.group }));
+  const tail = COMMON_TAIL.map((d) => ({ ...d, group: tl.seedGroup || d.group, ...(tl.seedWhen ? { when: tl.seedWhen } : {}) }));
   tl.schema = [...COMMON_HEAD, ...tl.params, ...tail];
   tl.defaults = Object.fromEntries(tl.schema.map((p) => [p.key, p.default]));
   if (tl.defaultSeed != null) tl.defaults.seed = tl.defaultSeed;
