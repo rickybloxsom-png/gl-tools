@@ -20,6 +20,11 @@ const FONTS = {
     [900, 'normal', 'ReplicaTrial-Heavy'], [900, 'italic', 'ReplicaTrial-HeavyItalic'],
   ] },
   mono: { family: 'GL Replica Mono', files: [[400, 'normal', 'Replica-Mono']] },
+  // ABC Connect Nail is a dot-matrix face: every letter is round dots on one grid, so it's read
+  // dot by dot (see fontGrid) instead of traced. Units per em: dot columns every 84 from the glyph
+  // origin, rows every 104 from 38 above the baseline, 7 rows to the cap height.
+  connect: { family: 'GL Connect', files: [[400, 'normal', 'ABCConnectUnlicensedTrial-Nail']],
+    grid: { pitchX: 0.084, pitchY: 0.104, x0: 0.084, y0: 0.038, rows: 7 } },
   helvetica: { family: 'Helvetica Neue', files: [] }, // system font, nothing to load
 };
 const fontState = new Map(); // "family|weight|style" -> 'loading' | 'ready' | 'failed'
@@ -38,10 +43,11 @@ function addFonts() {
 
 function fontSpec(P) {
   const f = FONTS[P.font] || FONTS.replica;
-  const weight = P.font === 'replica' ? Number(P.weight) : P.font === 'mono' ? 400 : Number(P.weight) >= 700 ? 700 : 400;
-  const style = P.italic && P.font !== 'mono' ? 'italic' : 'normal';
+  const single = P.font === 'mono' || P.font === 'connect'; // one style only
+  const weight = P.font === 'replica' ? Number(P.weight) : single ? 400 : Number(P.weight) >= 700 ? 700 : 400;
+  const style = P.italic && !single ? 'italic' : 'normal';
   const fallback = P.font === 'mono' ? 'ui-monospace, Menlo, monospace' : '"Helvetica Neue", Helvetica, Arial, sans-serif';
-  return { family: f.family, weight, style, css: (px) => `${style} ${weight} ${px}px "${f.family}", ${fallback}`, key: `${f.family}|${weight}|${style}`, local: !f.files.length };
+  return { family: f.family, weight, style, grid: f.grid || null, css: (px) => `${style} ${weight} ${px}px "${f.family}", ${fallback}`, key: `${f.family}|${weight}|${style}`, local: !f.files.length };
 }
 
 /** 'ready' once the face is usable; starts loading it the first time it's asked for. */
@@ -91,7 +97,8 @@ const LAYER_DEFAULTS = [
 
 // ---------- params ----------
 
-const isReplica = (P) => P.font === 'replica';
+const isGridFont = (P) => !!FONTS[P.font]?.grid;
+const notGridFont = (P) => !isGridFont(P);
 const layerParams = LAYER_DEFAULTS.flatMap((d, i) => {
   const k = i + 1, g = `Layer ${k}`, shown = (P) => P.layers >= k;
   return [
@@ -106,19 +113,29 @@ const params = [
   // Type
   { key: 'text', label: 'Text', type: 'textarea', group: 'Type', essential: true, default: 'Aa' },
   { key: 'font', label: 'Font', type: 'select', ui: 'segmented', group: 'Type', essential: true, rerender: true, default: 'replica',
-    options: [['replica', 'Replica'], ['mono', 'Replica Mono'], ['helvetica', 'Helvetica']] },
-  { key: 'weight', label: 'Weight', type: 'select', ui: 'segmented', group: 'Type', essential: true, default: '700', when: (P) => P.font !== 'mono',
+    options: [['replica', 'Replica'], ['mono', 'Replica Mono'], ['connect', 'Connect'], ['helvetica', 'Helvetica']] },
+  { key: 'weight', label: 'Weight', type: 'select', ui: 'segmented', group: 'Type', essential: true, default: '700', when: (P) => P.font !== 'mono' && !isGridFont(P),
     options: [['300', 'Light'], ['400', 'Regular'], ['700', 'Bold'], ['900', 'Heavy']] },
-  { key: 'italic', label: 'Italic', type: 'toggle', group: 'Type', default: false, when: (P) => P.font !== 'mono' },
+  { key: 'italic', label: 'Italic', type: 'toggle', group: 'Type', default: false, when: (P) => P.font !== 'mono' && !isGridFont(P) },
   { key: 'textSize', label: 'Size', type: 'range', min: 0.05, max: 0.9, step: 0.005, unit: '%', group: 'Type', essential: true, default: 0.4 },
-  { key: 'tracking', label: 'Letter spacing', type: 'range', min: -0.15, max: 0.8, step: 0.005, snap: [0], group: 'Type', default: 0.02 },
-  { key: 'leading', label: 'Line height', type: 'range', min: 0.6, max: 2, step: 0.01, group: 'Type', default: 1.1 },
+  { key: 'tracking', label: 'Letter spacing', type: 'range', min: -0.15, max: 0.8, step: 0.005, snap: [0], group: 'Type', default: 0.02, when: notGridFont },
+  { key: 'leading', label: 'Line height', type: 'range', min: 0.6, max: 2, step: 0.01, group: 'Type', default: 1.1, when: notGridFont },
+  // Grid fonts (Connect) space in whole dots, so letters stay on the grid.
+  { key: 'dotTrack', label: 'Letter spacing', type: 'range', min: -2, max: 8, step: 1, unit: ' dots', snap: [0], group: 'Type', default: 0, when: isGridFont },
+  { key: 'lineRows', label: 'Line height', type: 'range', min: 7, max: 16, step: 1, unit: ' rows', group: 'Type', default: 9, when: isGridFont },
   { key: 'align', label: 'Align', type: 'select', ui: 'segmented', group: 'Type', default: 'center', options: [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']] },
 
   // Grid
-  { key: 'cells', label: 'Density', type: 'range', min: 4, max: 90, step: 1, group: 'Grid', essential: true, default: 24 },
-  { key: 'coverage', label: 'Fill threshold', type: 'range', min: 0.05, max: 0.95, step: 0.01, unit: '%', group: 'Grid', essential: true, default: 0.45 },
-  { key: 'gridShift', label: 'Grid offset', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0, 0.5], group: 'Grid', default: 0 },
+  { key: 'cells', label: 'Density', type: 'range', min: 4, max: 90, step: 1, group: 'Grid', essential: true, default: 24, when: notGridFont },
+  { key: 'coverage', label: 'Fill threshold', type: 'range', min: 0.05, max: 0.95, step: 0.01, unit: '%', group: 'Grid', essential: true, default: 0.45, when: notGridFont },
+  { key: 'gridShift', label: 'Grid offset', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0, 0.5], group: 'Grid', default: 0, when: notGridFont },
+  // Stretch the font's own grid: wider columns or taller rows reshape the letters.
+  { key: 'colStretch', label: 'Column width', type: 'range', min: 0.5, max: 3, step: 0.01, unit: '×', snap: [1], group: 'Grid', essential: true, default: 1, when: isGridFont },
+  { key: 'rowStretch', label: 'Row height', type: 'range', min: 0.5, max: 3, step: 0.01, unit: '×', snap: [1], group: 'Grid', essential: true, default: 1, when: isGridFont },
+  // Draw the grid positions that aren't part of a letter, faintly, behind the type.
+  { key: 'emptyCells', label: 'Show empty cells', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Grid', essential: true, default: 0 },
+  { key: 'emptyShape', label: 'Empty cell shape', type: 'select', ui: 'chips', group: 'Grid', default: 'circle', options: SHAPE_OPTIONS, when: (P) => P.emptyCells > 0 },
+  { key: 'emptySize', label: 'Empty cell size', type: 'range', min: 0.05, max: 1.2, step: 0.01, unit: '%', group: 'Grid', default: 0.3, when: (P) => P.emptyCells > 0 },
 
   // Layers
   { key: 'layers', label: 'Layers', type: 'range', min: 1, max: MAX_LAYERS, step: 1, group: 'Layers', essential: true, rerender: true, default: 2 },
@@ -158,6 +175,10 @@ const starters = [
   { label: 'Nested', params: { aspect: '4:5', text: 'G', textSize: 0.6, layers: 3, split: 'all', cells: 18,
     l1Shape: 'circle', l1Size: 0.3, l2Shape: 'ring', l2Size: 0.75, l3Shape: 'square', l3Size: 0.95, layerColours: true,
     l1Color: '#f5f4f3', l2Color: '#005b44', l3Color: '#a3a0c3', view: 0 } },
+  { label: 'Connect', params: { aspect: '16:9', font: 'connect', text: 'Gimlet\nLabs', textSize: 0.22, lineRows: 9, layers: 2, split: 'clusters', clusterScale: 0.25,
+    l1Shape: 'square', l1Size: 0.9, l2Shape: 'circle', l2Size: 0.95, emptyCells: 0.12, emptySize: 0.22, bg: '#030504', fill: '#f5f4f3' } },
+  { label: 'Connect stretch', params: { aspect: '16:9', font: 'connect', text: 'GIMLET', textSize: 0.14, colStretch: 1.9, rowStretch: 0.75, dotTrack: 0, layers: 2, split: 'columns',
+    l1Shape: 'square', l1Size: 0.92, l2Shape: 'circle', l2Size: 0.92, emptyCells: 0.15, emptySize: 0.3, view: 0 } },
   { label: 'Rows', params: { aspect: '16:9', text: 'Labs', weight: '900', textSize: 0.45, layers: 4, split: 'rows', cells: 20,
     l1Shape: 'bar', l1Size: 1, l2Shape: 'square', l2Size: 0.6, l3Shape: 'dash', l3Size: 1, l4Shape: 'circle', l4Size: 0.75, view: 0.7, orbit: 20, spacing: 0.3 } },
 ];
@@ -171,8 +192,15 @@ const mctx = mcv.getContext('2d', { willReadFrequently: true });
 let gridCache = { key: null, grid: null };
 
 function buildGrid(P, w, h, spec) {
-  const key = [P.text, spec.key, P.textSize, P.tracking, P.leading, P.align, P.cells, P.coverage, P.gridShift, w, h].join('|');
+  const key = spec.grid
+    ? [P.text, spec.key, P.textSize, P.dotTrack, P.lineRows, P.align, P.colStretch, P.rowStretch, w, h].join('|')
+    : [P.text, spec.key, P.textSize, P.tracking, P.leading, P.align, P.cells, P.coverage, P.gridShift, w, h].join('|');
   if (gridCache.key === key) return gridCache.grid;
+  if (spec.grid) {
+    const grid = fontGrid(P, w, h, spec);
+    gridCache = { key, grid };
+    return grid;
+  }
   const lines = String(P.text ?? '').split('\n');
   const capPx = P.textSize * h; // cap height in frame pixels
   const cell = capPx / P.cells;
@@ -215,6 +243,7 @@ function buildGrid(P, w, h, spec) {
   });
   const px = c.getImageData(0, 0, mw, mh).data;
   const cellsOut = []; // [cx, cy, col, row] in frame pixels
+  const empty = [];
   const need = P.coverage * SUB * SUB * 255;
   for (let r = 0; r < rows; r++) {
     for (let q = 0; q < cols; q++) {
@@ -224,11 +253,77 @@ function buildGrid(P, w, h, spec) {
         for (let x = 0; x < SUB; x++) sum += px[o + x * 4];
       }
       if (sum >= need) cellsOut.push(gx0 + (q + 0.5) * cell, gy0 + (r + 0.5) * cell, q, r);
+      else if (q > 0 && r > 0 && q < cols - 1 && r < rows - 1) empty.push(gx0 + (q + 0.5) * cell, gy0 + (r + 0.5) * cell, q, r);
     }
   }
-  const grid = { cells: cellsOut, cell, cols, rows };
+  const grid = { cells: cellsOut, empty, cell, cols, rows };
   gridCache = { key, grid };
   return grid;
+}
+
+// A dot-matrix font, read dot by dot: draw each line, then test the pixel at every grid position's
+// centre. The cells are exactly the font's dots, and stretching the grid moves them apart.
+function fontGrid(P, w, h, spec) {
+  const g = spec.grid;
+  const lines = String(P.text ?? '').split('\n');
+  const DOT = 12; // mask pixels per dot column
+  const fs = DOT / g.pitchX; // font size in mask pixels
+  const c = mctx;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const ls = 'letterSpacing' in c;
+  const track = (P.dotTrack || 0) * g.pitchX * fs;
+  c.font = spec.css(fs);
+  if (ls) c.letterSpacing = `${track}px`;
+  // Width of each line in whole columns (advances are whole columns).
+  const colsOf = lines.map((l) => Math.max(0, Math.round((c.measureText(l).width - (ls && l.length ? track : 0)) / (g.pitchX * fs))));
+  const blockCols = Math.max(1, ...colsOf);
+  const lineRows = Math.max(g.rows, P.lineRows || 9);
+  const blockRows = lineRows * (lines.length - 1) + g.rows;
+  const mw = Math.ceil((blockCols + 2) * g.pitchX * fs) + 4, mh = Math.ceil((lineRows + 1) * g.pitchY * fs) + 4;
+  mcv.width = mw;
+  mcv.height = mh;
+
+  // Frame placement: cap height = Size × frame height, then stretched.
+  const capPx = P.textSize * h;
+  const rowPx = (capPx / (g.rows * g.pitchY)) * g.pitchY * (P.rowStretch || 1); // frame px per row
+  const colPx = (capPx / (g.rows * g.pitchY)) * g.pitchX * (P.colStretch || 1); // frame px per column
+  const x0 = w / 2 - ((blockCols - 1) * colPx) / 2, y0 = h / 2 - ((blockRows - 1) * rowPx) / 2;
+  const on = new Set();
+  const cellsOut = [];
+  lines.forEach((l, li) => {
+    const shift = P.align === 'left' ? 0 : P.align === 'right' ? blockCols - colsOf[li] : Math.floor((blockCols - colsOf[li]) / 2);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, mw, mh);
+    c.font = spec.css(fs);
+    if (ls) c.letterSpacing = `${track}px`;
+    c.fillStyle = '#000';
+    c.textBaseline = 'alphabetic';
+    const base = mh - 2 - g.pitchY * fs * 0.5; // baseline, with half a row below
+    c.fillText(l, 2, base);
+    const px = c.getImageData(0, 0, mw, mh).data;
+    for (let col = 0; col < colsOf[li] + 1; col++) {
+      const mx = Math.round(2 + (g.x0 + col * g.pitchX) * fs);
+      if (mx >= mw) break;
+      for (let row = 0; row < g.rows; row++) {
+        const my = Math.round(base - (g.y0 + row * g.pitchY) * fs);
+        if (my < 0 || px[(my * mw + mx) * 4 + 3] < 128) continue;
+        const q = col + shift, r = li * lineRows + (g.rows - 1 - row); // r counts down from the top
+        on.add(q * 100003 + r);
+        cellsOut.push(x0 + q * colPx, y0 + r * rowPx, q, r);
+      }
+    }
+  });
+  // Every other grid position over the lines' rows, for Show empty cells.
+  const empty = [];
+  for (let li = 0; li < lines.length; li++) {
+    for (let q = 0; q < blockCols; q++) for (let rr = 0; rr < g.rows; rr++) {
+      const r = li * lineRows + rr;
+      if (!on.has(q * 100003 + r)) empty.push(x0 + q * colPx, y0 + r * rowPx, q, r);
+    }
+  }
+  // Shapes keep the font's round dot at 1×, and stretch with the grid.
+  const dotPx = (capPx / (g.rows * g.pitchY)) * g.pitchX;
+  return { cells: cellsOut, empty, cell: dotPx, sx: P.colStretch || 1, sy: P.rowStretch || 1, cols: blockCols, rows: blockRows };
 }
 
 // ---------- colour ----------
@@ -312,18 +407,22 @@ function render(p, P, env) {
   };
 
   const order = [...Array(n).keys()].sort((a, b) => Math.abs(camH - H(b)) - Math.abs(camH - H(a)));
-  for (const i of order) {
+  // Each pass draws one layer's cells; -1 is the empty-cell grid, on the bottom layer's plane.
+  const passes = P.emptyCells > 0 && G.empty?.length ? [-1, ...order] : order;
+  for (const i of passes) {
     const k = i + 1;
-    const rings = SHAPES[P[`l${k}Shape`]] || SHAPES.square;
-    const size = (P[`l${k}Size`] ?? 0.9) * cellU;
-    const rot = (P[`l${k}Rot`] || 0) * DEG, cr = Math.cos(rot), sr = Math.sin(rot);
+    const ghost = i < 0;
+    const rings = SHAPES[ghost ? P.emptyShape : P[`l${k}Shape`]] || SHAPES.square;
+    const size = (ghost ? P.emptySize ?? 0.3 : P[`l${k}Size`] ?? 0.9) * cellU;
+    const rot = ghost ? 0 : (P[`l${k}Rot`] || 0) * DEG, cr = Math.cos(rot), sr = Math.sin(rot);
     // the shape once, sized and turned, in world units
-    const local = rings.map((ring) => ring.map((v, j) => (j % 2 ? ring[j - 1] * sr + v * cr : v * cr - ring[j + 1] * sr) * size));
-    const hh = H(i);
+    const gsx = G.sx || 1, gsy = G.sy || 1; // grid stretch (Connect)
+    const local = rings.map((ring) => ring.map((v, j) => (j % 2 ? (ring[j - 1] * sr + v * cr) * gsy : (v * cr - ring[j + 1] * sr) * gsx) * size));
+    const hh = ghost ? H(n - 1) : H(i);
     const list = [];
-    const C = G.cells;
+    const C = ghost ? G.empty : G.cells;
     for (let c = 0; c < C.length; c += 4) {
-      if (!all && owner(C[c + 2], C[c + 3]) !== i) continue;
+      if (!ghost && !all && owner(C[c + 2], C[c + 3]) !== i) continue;
       const u = (C[c] - w / 2) / S, v = (C[c + 1] - h / 2) / S;
       for (const ring of local) {
         const out = new Array(ring.length);
@@ -334,7 +433,7 @@ function render(p, P, env) {
         list.push(out);
       }
     }
-    if (list.length) p.polys(list, colourOf(i), 1);
+    if (list.length) p.polys(list, ghost ? mix(P.fill, P.bg, 1 - P.emptyCells) : colourOf(i), 1);
   }
   return { status: 'ok' };
 }
@@ -355,7 +454,7 @@ export default {
   groupOrder: ['Format', 'Type', 'Grid', 'Layers', ...LAYER_DEFAULTS.map((_, i) => `Layer ${i + 1}`), 'Camera', 'Colour', 'Motion'],
   seedGroup: 'Layers',
   seedWhen: (P) => P.layers > 1 && (P.split === 'clusters' || P.split === 'random'),
-  starterSet: 2, // bump when the presets change
+  starterSet: 6, // bump when the presets change
   live,
   render,
 };
