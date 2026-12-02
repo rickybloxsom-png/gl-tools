@@ -23,7 +23,28 @@ export function el(tag, cls, html) {
   return e;
 }
 
-export function download(blob, name) {
+// Inside a Claude artifact the page can't download directly; it asks the viewer through the
+// artifact's downloads capability instead. Everywhere else (the hosted site, a local server)
+// window.claude doesn't exist and files download as normal.
+const claudeDownloads = typeof window !== 'undefined' && window.claude?.use
+  ? window.claude.use('downloads').catch(() => null)
+  : Promise.resolve(null);
+
+/** Saves a file. Resolves true when saved, false when the viewer declined. */
+export async function download(blob, name) {
+  const dl = await claudeDownloads;
+  if (dl) {
+    try {
+      await dl.save({ filename: name, data: blob });
+      return true;
+    } catch (e) {
+      if (e?.code === 'declined') return false;
+      if (e?.code === 'rate_limited') throw new Error('A save is already waiting for an answer');
+      if (e?.code === 'host_unavailable') throw new Error('This app can’t save files. Open it in a browser or on a computer');
+      if (e?.code === 'rejected_extension' || e?.code === 'extension_not_enabled') throw new Error(`.${name.split('.').pop()} files can’t be saved here`);
+      // Anything else: fall through to a plain browser download.
+    }
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -31,6 +52,7 @@ export function download(blob, name) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return true;
 }
 
 export function ago(ts) {

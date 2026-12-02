@@ -1259,8 +1259,8 @@ function runExport() {
     const res = await renderAsset(P, w, h, ex.format, t, (p) => setOverlayProgress(p, `Rendering video · ${Math.round(p * 100)}%`));
     if (!res) return;
     const suffix = tag ? `-${tag.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : '';
-    download(res.blob, `${name}${suffix}.${res.ext}`);
-    toast(`Exported ${w} × ${h}`);
+    if (await download(res.blob, `${name}${suffix}.${res.ext}`)) toast(`Exported ${w} × ${h}`);
+    else toast('Export not saved');
   });
 }
 
@@ -1282,8 +1282,8 @@ function runSocialPack() {
       const slug = `${sp.platform}-${sp.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       files.push({ name: `${name}-${slug}-${sp.w}x${sp.h}.${res.ext}`, data: new Uint8Array(await res.blob.arrayBuffer()) });
     }
-    download(zip(files), `${name}-social.zip`);
-    toast(`Exported ${files.length} social sizes`);
+    if (await download(zip(files), `${name}-social.zip`)) toast(`Exported ${files.length} social sizes`);
+    else toast('Export not saved');
   });
 }
 
