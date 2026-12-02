@@ -9,10 +9,11 @@ import dimension from './tools/dimension.js';
 import dataform from './tools/dataform.js';
 import disaggregation from './tools/disaggregation.js';
 import pointcloud from './tools/pointcloud.js';
+import typedesigner from './tools/typedesigner.js';
 
 // ---------------------------------------------------------------- tools
 
-const TOOLS = [steps, dataform, dimension, disaggregation, pointcloud];
+const TOOLS = [steps, dataform, dimension, disaggregation, typedesigner, pointcloud];
 
 const ASPECTS = {
   '16:9': 16 / 9, '1.91:1': 1.91, '4:3': 4 / 3, '1:1': 1,
