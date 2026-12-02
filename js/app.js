@@ -7,10 +7,11 @@ import { animateFavicon } from './favicon.js';
 import steps from './tools/steps.js';
 import dimension from './tools/dimension.js';
 import dataform from './tools/dataform.js';
+import disaggregation from './tools/disaggregation.js';
 
 // ---------------------------------------------------------------- tools
 
-const TOOLS = [steps, dataform, dimension];
+const TOOLS = [steps, dataform, dimension, disaggregation];
 
 const ASPECTS = {
   '16:9': 16 / 9, '1.91:1': 1.91, '4:3': 4 / 3, '1:1': 1,
