@@ -46,7 +46,12 @@ const params = [
   // Pattern: Offset on each layer
   { key: 'offsetOn', label: 'Offset pattern', type: 'toggle', group: 'Pattern', essential: true, rerender: true, default: false },
   { key: 'split', label: 'Split across layers', type: 'select', ui: 'segmented', group: 'Pattern', essential: true, default: 'stripes', when: on,
-    options: [['stripes', 'Stripes'], ['bands', 'Bands'], ['random', 'Random']] },
+    options: [['stripes', 'Stripes'], ['bands', 'Bands'], ['random', 'Random'], ['none', 'Full']] },
+  // Each layer runs its own version of the pattern, stepped through the stack.
+  { key: 'layerMode', label: 'Layer offset by', type: 'select', ui: 'segmented', group: 'Pattern', essential: true, default: 'warp', when: on,
+    options: [['warp', 'Warp'], ['stagger', 'Stagger'], ['density', 'Density'], ['variation', 'Variation']] },
+  { key: 'layerOffset', label: 'Layer offset', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Pattern', essential: true, default: 0.35,
+    when: on },
   ...offsetSource,
   ...offsetPattern,
 
@@ -71,7 +76,7 @@ const params = [
 // ---------- presets ----------
 
 const PATTERN = { offsetOn: true, split: 'stripes', placement: 'inside', threshold: 0.45, tone: 'solid',
-  bands: 8, columns: 200, bar: 0.7, compression: 0.6, jitter: 0.25, stepShift: 0.03, seed: 7, layers: 4, spacing: 0.55 };
+  bands: 8, columns: 200, bar: 0.7, compression: 0.6, jitter: 0.25, stepShift: 0.03, seed: 7, layers: 4, spacing: 0.55, layerMode: 'warp', layerOffset: 0.5 };
 
 const starters = [
   { label: '2D view', params: { shape: 'square', aspect: '16:9', view: 0 } },
@@ -84,7 +89,7 @@ const starters = [
   { label: 'Offset 2D', params: { ...PATTERN, shape: 'square', aspect: '16:9', view: 0 } },
   { label: 'Offset 3D', params: { ...PATTERN, shape: 'square', aspect: '16:9', view: 0.85 } },
   { label: 'Offset type', params: { ...PATTERN, shape: 'text', text: 'Gimlet', aspect: '16:9', size: 0.4, view: 0.62, layers: 4, spacing: 0.5,
-    split: 'random', bands: 10, columns: 320, compression: 0.5, bar: 0.75 } },
+    split: 'random', bands: 10, columns: 320, compression: 0.5, bar: 0.75, layerMode: 'variation', layerOffset: 0.6 } },
 ];
 
 // ---------- colour ----------
@@ -252,30 +257,61 @@ function render(p, P, env) {
   }
 
   // Offset pattern over the shape, laid out in frame pixels as if seen flat, then dealt to layers.
-  const L = layout({ ...P, orient: 'auto' }, { w, h, t, mask: shapeMask(P, polys, w, h, scale) });
+  // Each layer gets its own version (Layer offset); with no offset they all share one layout.
+  const mask = shapeMask(P, polys, w, h, scale);
+  const varies = P.layerMode === 'variation' ? n > 1 : (P.layerOffset || 0) > 0 && n > 1;
+  const layouts = [];
+  let status = 'ok';
+  for (let i = 0; i < n; i++) {
+    if (i && !varies) { layouts.push(layouts[0]); continue; }
+    const L = layout({ ...layerParams(P, i, n), orient: 'auto' }, { w, h, t, mask });
+    if (L.status && L.status !== 'ok') status = L.status;
+    layouts.push(L);
+  }
   const toUnits = (x, y) => [(x - w / 2) / scale, (y - h / 2) / scale];
   const pick = P.split === 'bands' ? (b) => ((b % n) + n) % n
     : P.split === 'random' ? (b, c) => Math.min(n - 1, Math.floor(hash2(b, c) * n))
     : (b, c) => ((c % n) + n) % n;
+  const full = P.split === 'none';
   const ink = Array.from({ length: n }, () => []);
   const fil = Array.from({ length: n }, () => []);
-  const deal = (R, M, into) => {
+  // Layer k keeps the marks of its own layout that the split gives to it (all of them with Full).
+  const deal = (R, M, into, k) => {
     for (let i = 0, j = 0; i < R.length; i += 4, j += 3) {
       if (R[i + 2] < 0.2 || R[i + 3] < 0.2) continue;
+      if (!full && pick(M[j], M[j + 2]) !== k) continue;
       const [u0, v0] = toUnits(R[i], R[i + 1]);
       const [u1, v1] = toUnits(R[i] + R[i + 2], R[i + 1] + R[i + 3]);
-      into[pick(M[j], M[j + 2])].push([u0, v0, u1, v0, u1, v1, u0, v1]);
+      into[k].push([u0, v0, u1, v0, u1, v1, u0, v1]);
     }
   };
-  deal(L.inkR, L.inkM, ink);
-  deal(L.fillR, L.fillM, fil);
+  for (let k = 0; k < n; k++) {
+    deal(layouts[k].inkR, layouts[k].inkM, ink, k);
+    deal(layouts[k].fillR, layouts[k].fillM, fil, k);
+  }
   const inkCol = P.placement === 'inside' ? P.fill : P.ink;
   for (const i of order) {
     const hh = H(i);
     p.polys(ink[i].map((pts) => project(pts, hh)), layerTone(inkCol, i), 1);
     p.polys(fil[i].map((pts) => project(pts, hh)), layerTone(P.fill, i), 1);
   }
-  return { status: L.status || 'ok' };
+  return { status };
+}
+
+/** Offset settings for layer i of n: the Layer offset steps one setting through the stack. */
+function layerParams(P, i, n) {
+  if (n <= 1) return P;
+  const a = P.layerOffset || 0;
+  const f = i / (n - 1) - 0.5; // -0.5 top … 0.5 bottom
+  switch (P.layerMode) {
+    // Stagger: each layer's staircase leans a different way.
+    case 'stagger': return { ...P, stepShift: (P.stepShift || 0) + a * 0.3 * f * 2 };
+    case 'density': return { ...P, columns: Math.max(4, Math.round(P.columns * (1 + a * 1.6 * f))) };
+    // Variation: a different seed per layer, plus a random warp position as far as the slider allows.
+    case 'variation': return { ...P, seed: (P.seed | 0) + i * 101, focus: (P.focus ?? 0.5) + a * hash2(i + 1, (P.seed | 0) + 0.5) };
+    // Warp: each layer's squeeze point sits further along, evenly around the cycle at 100%.
+    default: return { ...P, focus: (P.focus ?? 0.5) + (a * i) / n };
+  }
 }
 
 const hash2 = (b, c) => { const x = Math.sin(b * 12.9898 + c * 78.233) * 43758.5453; return x - Math.floor(x); };
@@ -324,6 +360,6 @@ export default {
   seedGroup: 'Pattern',
   seedWhen: on, // the Variation seed only matters to the Offset pattern
   defaultSeed: offset.defaultSeed,
-  starterSet: 4, // bump when the presets change
+  starterSet: 5, // bump when the presets change
   render,
 };
