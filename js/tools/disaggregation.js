@@ -58,7 +58,7 @@ const params = [
   // Camera
   { key: 'view', label: '2D ↔ 3D', type: 'range', min: 0, max: 1, step: 0.005, unit: '%', snap: [0, 0.5, 1], group: 'Camera', essential: true, default: 0 },
   { key: 'orbit', label: 'Orbit', type: 'range', min: -180, max: 180, step: 1, unit: '°', snap: [-90, -45, 0, 45, 90], quickStep: 45, group: 'Camera', default: 0 },
-  { key: 'persp', label: 'Perspective', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', group: 'Camera', default: 0.56 },
+  { key: 'persp', label: 'Perspective', type: 'range', min: 0, max: 2, step: 0.01, unit: '%', snap: [1], group: 'Camera', default: 0.56 },
   // Fans the layers open toward the camera in the 3D view, so more of each surface shows without
   // pushing the perspective (and its distortion) further. Fades out toward 2D.
   { key: 'layerAngle', label: 'Layer angle', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Camera', essential: true, default: 0.35 },
@@ -216,9 +216,14 @@ function render(p, P, env) {
   const gap = P.spacing || 0;
   const H = (i) => ((n - 1) / 2 - i) * gap; // layer 0 at the top
   // Perspective grows in with the turn, so the 2D view stays perfectly flat.
-  const reach = Math.hypot(1.4, ((n - 1) / 2) * gap + 0.01);
+  // How far the content reaches from the stack's centre: the shape, or the whole frame when the
+  // Offset pattern fills around it. The camera keeps just outside that, however strong Perspective is.
+  let ext = 0.2;
+  for (const pts of polys) for (let k = 0; k < pts.length; k++) ext = Math.max(ext, Math.abs(pts[k]));
+  if (on(P) && P.placement !== 'inside') ext = Math.max(ext, Math.hypot(w, h) / 2 / scale);
+  const reach = Math.hypot(ext, ((n - 1) / 2) * gap + 0.01);
   const pk = (P.persp || 0) * view;
-  const D = pk > 0.001 ? Math.max(2.6 / pk, reach * 1.6) : Infinity;
+  const D = pk > 0.001 ? Math.max(2.6 / pk, reach * 1.02) : Infinity;
   const ox = w / 2 + (P.panX * w) / 2, oy = h / 2 + (P.panY * h) / 2;
 
   // Layer angle: each layer turns about its own crosswise axis (as the camera sees it), more the
@@ -233,7 +238,7 @@ function render(p, P, env) {
       const v = v0 * ct, hh2 = hh + v0 * st; // tilted layer
       const ys = v * sp - hh2 * cp; // screen y, down
       const z = v * cp + hh2 * sp; // toward the camera
-      const f = D === Infinity ? 1 : D / (D - z);
+      const f = D === Infinity ? 1 : D / Math.max(D * 0.08, D - z); // never through the camera
       out[i] = ox + u * f * scale;
       out[i + 1] = oy + ys * f * scale;
     }

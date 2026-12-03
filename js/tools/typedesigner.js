@@ -150,7 +150,7 @@ const params = [
   // Camera
   { key: 'view', label: '2D ↔ 3D', type: 'range', min: 0, max: 1, step: 0.005, unit: '%', snap: [0, 0.5, 1], group: 'Camera', essential: true, default: 0 },
   { key: 'orbit', label: 'Orbit', type: 'range', min: -180, max: 180, step: 1, unit: '°', snap: [-90, -45, 0, 45, 90], quickStep: 45, group: 'Camera', default: 0 },
-  { key: 'persp', label: 'Perspective', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', group: 'Camera', default: 0.56 },
+  { key: 'persp', label: 'Perspective', type: 'range', min: 0, max: 2, step: 0.01, unit: '%', snap: [1], group: 'Camera', default: 0.56 },
   // Fans the layers open toward the camera in the 3D view, so more of each surface shows without
   // pushing the perspective (and its distortion) further. Fades out toward 2D.
   { key: 'layerAngle', label: 'Layer angle', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Camera', essential: true, default: 0.35 },
@@ -389,9 +389,15 @@ function render(p, P, env) {
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
   const gap = P.spacing || 0;
   const H = (i) => ((n - 1) / 2 - i) * gap; // layer 0 on top
-  const reach = Math.hypot(w / S, h / S, ((n - 1) / 2) * gap + 0.01) * 0.7;
+  // How far the type reaches from the stack's centre (not the frame), so strong Perspective can
+  // bring the camera close; it always stays just outside the content.
+  let ext = 0.2;
+  for (const C of [G.cells, P.emptyCells > 0 ? G.empty : []]) {
+    for (let c = 0; c < C.length; c += 4) ext = Math.max(ext, Math.hypot((C[c] - w / 2) / S, (C[c + 1] - h / 2) / S));
+  }
+  const reach = Math.hypot(ext + cellU, ((n - 1) / 2) * gap + 0.01);
   const pk = (P.persp || 0) * view;
-  const D = pk > 0.001 ? Math.max(2.6 / pk, reach * 1.6) : Infinity;
+  const D = pk > 0.001 ? Math.max(2.6 / pk, reach * 1.02) : Infinity;
   const ox = w / 2 + (P.panX * w) / 2, oy = h / 2 + (P.panY * h) / 2;
   // Layer angle: each layer turns about its own crosswise axis (as the camera sees it), more the
   // further it sits from the middle of the stack, so its face opens toward the camera.
@@ -402,7 +408,7 @@ function render(p, P, env) {
     const th = hh * tiltK;
     const v = vr * Math.cos(th), hh2 = hh + vr * Math.sin(th); // tilted layer
     const ys = v * sp - hh2 * cp, z = v * cp + hh2 * sp;
-    const f = D === Infinity ? 1 : D / (D - z);
+    const f = D === Infinity ? 1 : D / Math.max(D * 0.08, D - z); // never through the camera
     return [ox + u * f * S, oy + ys * f * S];
   };
 
