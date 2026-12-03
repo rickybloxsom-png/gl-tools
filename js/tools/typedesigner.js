@@ -151,6 +151,9 @@ const params = [
   { key: 'view', label: '2D ↔ 3D', type: 'range', min: 0, max: 1, step: 0.005, unit: '%', snap: [0, 0.5, 1], group: 'Camera', essential: true, default: 0 },
   { key: 'orbit', label: 'Orbit', type: 'range', min: -180, max: 180, step: 1, unit: '°', snap: [-90, -45, 0, 45, 90], quickStep: 45, group: 'Camera', default: 0 },
   { key: 'persp', label: 'Perspective', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', group: 'Camera', default: 0.56 },
+  // Fans the layers open toward the camera in the 3D view, so more of each surface shows without
+  // pushing the perspective (and its distortion) further. Fades out toward 2D.
+  { key: 'layerAngle', label: 'Layer angle', type: 'range', min: 0, max: 1, step: 0.01, unit: '%', snap: [0], group: 'Camera', essential: true, default: 0.35 },
   { key: 'panX', label: 'Pan x', type: 'range', min: -1, max: 1, step: 0.01, snap: [0], group: 'Camera', default: 0 },
   { key: 'panY', label: 'Pan y', type: 'range', min: -1, max: 1, step: 0.01, snap: [0], group: 'Camera', default: 0 },
 
@@ -390,9 +393,15 @@ function render(p, P, env) {
   const pk = (P.persp || 0) * view;
   const D = pk > 0.001 ? Math.max(2.6 / pk, reach * 1.6) : Infinity;
   const ox = w / 2 + (P.panX * w) / 2, oy = h / 2 + (P.panY * h) / 2;
+  // Layer angle: each layer turns about its own crosswise axis (as the camera sees it), more the
+  // further it sits from the middle of the stack, so its face opens toward the camera.
+  const hMax = Math.max(gap * 0.5, ((n - 1) / 2) * gap) || 1;
+  const tiltK = (P.layerAngle || 0) * view * 40 * DEG / hMax; // radians per unit of height
   const project = (u0, v0, hh) => {
-    const u = u0 * cy - v0 * sy, v = u0 * sy + v0 * cy;
-    const ys = v * sp - hh * cp, z = v * cp + hh * sp;
+    const u = u0 * cy - v0 * sy, vr = u0 * sy + v0 * cy;
+    const th = hh * tiltK;
+    const v = vr * Math.cos(th), hh2 = hh + vr * Math.sin(th); // tilted layer
+    const ys = v * sp - hh2 * cp, z = v * cp + hh2 * sp;
     const f = D === Infinity ? 1 : D / (D - z);
     return [ox + u * f * S, oy + ys * f * S];
   };
