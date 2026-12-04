@@ -4,6 +4,7 @@ import { exportVideo, videoSupport } from './video.js';
 import { el, uid, download, ago, fmtTime } from './util.js';
 import { zip } from './zip.js';
 import { animateFavicon } from './favicon.js';
+import { initShared } from './shared.js';
 import steps from './tools/steps.js';
 import dimension from './tools/dimension.js';
 import dataform from './tools/dataform.js';
@@ -212,9 +213,39 @@ stage.append(stageHint);
 const toastEl = el('div', 'toast');
 document.body.append(toastEl);
 
+/** In-page confirmation (window.confirm is blocked inside Claude artifacts). Resolves true on OK. */
+function ask(msg, okLabel = 'OK') {
+  return new Promise((resolve) => {
+    const back = el('div', 'ask-backdrop');
+    const box = el('div', 'ask');
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    const p = el('p', 'ask-text');
+    p.textContent = msg;
+    const row = el('div', 'ask-row');
+    const no = el('button', 'btn-quiet', 'Cancel');
+    const yes = el('button', 'btn', '');
+    yes.textContent = okLabel;
+    no.type = yes.type = 'button';
+    const done = (v) => { back.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    no.onclick = () => done(false);
+    yes.onclick = () => done(true);
+    back.onclick = (e) => { if (e.target === back) done(false); };
+    document.addEventListener('keydown', key, true);
+    row.append(no, yes);
+    box.append(p, row);
+    back.append(box);
+    document.body.append(back);
+    yes.focus();
+  });
+}
+
 let toastTimer;
 function toast(msg, action) {
-  toastEl.replaceChildren(el('span', '', msg));
+  const msgEl = el('span');
+  msgEl.textContent = msg; // messages can carry shared labels and names: never markup
+  toastEl.replaceChildren(msgEl);
   if (action) {
     const b = el('button', 'toast-action', action.label);
     b.type = 'button';
@@ -321,7 +352,7 @@ function updateMeta() {
   const P = params();
   const { w, h } = exportTarget(P);
   const v = activeVersion();
-  $('#stageMeta').textContent = `${v.label || `Version ${v.n}`} · ${P.aspect} · exports ${w} × ${h}`;
+  $('#stageMeta').textContent = `${v.title || v.label || `Version ${v.n}`} · ${P.aspect} · exports ${w} × ${h}`;
   updateSaveAs();
 }
 
@@ -535,9 +566,11 @@ function renderVersions() {
       thumb.append(img);
     } else thumb.append(el('img'));
     const hit = el('button', 'version-hit');
-    hit.setAttribute('aria-label', `Open ${v.label || `version ${v.n}`}`);
+    hit.setAttribute('aria-label', `Open ${v.title || v.label || `version ${v.n}`}`);
     hit.onclick = () => selectVersion(v.id);
-    card.append(thumb, el('span', 'version-num', v.label || `V${v.n}`), hit);
+    const num = el('span', 'version-num');
+    num.textContent = v.title || v.label || `V${v.n}`; // a shared title is someone else's text
+    card.append(thumb, num, hit);
     if (v.label) {
       const sv = el('button', 'thumb-save', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>');
       sv.type = 'button';
@@ -565,8 +598,10 @@ function renderVersions() {
       del.onclick = (e) => { e.stopPropagation(); deleteVersion(v.id); };
       card.append(del);
     }
+    shared.decorate(card, v);
     versionList.append(card);
   });
+  shared.onToolChange();
   const add = el('button', 'version-add', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.5"/></svg>');
   add.setAttribute('aria-label', 'New version');
   add.title = 'New version';
@@ -600,12 +635,32 @@ function selectVersion(id) {
 function deleteVersion(id) {
   const ts = toolState();
   const v = ts.versions.find((x) => x.id === id);
-  if (!v || !confirm(`Delete version ${v.n}? This can’t be undone.`)) return;
-  ts.versions = ts.versions.filter((x) => x.id !== id);
-  if (ts.active === id) ts.active = ts.versions[0].id;
+  if (!v) return;
+  ask(`Delete ${v.title || v.label || `version ${v.n}`}? This can’t be undone.`, 'Delete').then((ok) => {
+    if (!ok) return;
+    ts.versions = ts.versions.filter((x) => x.id !== id);
+    if (ts.active === id) ts.active = ts.versions[0].id;
+    save();
+    renderVersions();
+    afterVersionChange();
+  });
+}
+
+// A version from the team library, added to your own list (and opened).
+function adoptVersion(tl, P, title) {
+  if (state.ui.tool !== tl.id) { state.ui.tool = tl.id; renderAll(); }
+  const ts = toolState();
+  const n = nextVersionNumber(ts);
+  const v = newVersion(tl, structuredClone(P), n);
+  v.title = title;
+  insertAfterPresets(ts, v);
+  ts.active = v.id;
   save();
   renderVersions();
   afterVersionChange();
+  fillMissingThumbs();
+  versionList.querySelector(`[data-id="${v.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  toast(`Added “${title}” to your versions as V${n}`);
 }
 
 function afterVersionChange() {
@@ -1418,6 +1473,22 @@ function switchTool(id) {
   save();
   renderAll();
 }
+
+// ---------------------------------------------------------------- team library
+
+const shared = initShared({
+  versionList,
+  state,
+  tools: () => TOOLS,
+  tool,
+  toast,
+  ask,
+  media,
+  addMedia,
+  adoptVersion,
+  thumbOf: (v, tl) => { const [w, h] = thumbSize(v.params); return renderToCanvas(tl || tool(), v.params, w, h, 0).toDataURL('image/jpeg', 0.82); },
+});
+shared.onRender(() => renderVersions());
 
 // ---------------------------------------------------------------- boot
 
