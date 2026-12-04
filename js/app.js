@@ -1450,7 +1450,7 @@ function openToolMenu(open) {
   if (!open) return;
   toolMenu.replaceChildren();
   // Locked tools show as 'Coming soon' and can't be opened.
-  const items = TOOLS.map((t) => ({ id: t.locked ? null : t.id, name: t.name, sub: t.locked ? 'Coming soon' : t.tagline }));
+  const items = TOOLS.map((t) => ({ id: t.locked ? null : t.id, name: t.name, sub: t.locked ? t.lockedLabel || 'Coming soon' : t.tagline }));
   if (items.length < 2) items.push({ id: null, name: 'Coming soon', sub: 'Next tool in progress' });
   items.forEach((it) => {
     const b = el('button', `tool-item${it.id === state.ui.tool ? ' is-on' : ''}`);

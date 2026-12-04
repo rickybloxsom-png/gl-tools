@@ -576,6 +576,9 @@ function render(p, P, env) {
 export default {
   id: 'pointcloud',
   name: 'Point Cloud',
+  // Disabled for now: greyed out in the switcher and can't be opened. Set locked to false to bring it back.
+  locked: true,
+  lockedLabel: 'Disabled',
   tagline: 'Photos, video, webcam or 3D models as a point cloud',
   params,
   starters,
