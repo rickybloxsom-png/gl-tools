@@ -4,6 +4,7 @@
 // so it exports to PNG, SVG and video.
 
 import { clamp, mulberry32, TAU, makeNoise } from '../util.js';
+import { parseModel } from '../mesh.js';
 
 const MONO = '"SF Mono", "IBM Plex Mono", Menlo, Consolas, monospace';
 const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -350,56 +351,13 @@ function sliceMesh(T, n, yMin, yMax) {
 
 // ---- 3D models (OBJ / GLB) ----
 
-function parseOBJ(text) {
-  const v = [], idx = [];
-  for (const line of text.split('\n')) {
-    const p = line.trim().split(/\s+/);
-    if (p[0] === 'v') v.push(+p[1], +p[2], +p[3]);
-    else if (p[0] === 'f') {
-      const ids = p.slice(1).map((s) => { const n = parseInt(s.split('/')[0], 10); return n < 0 ? v.length / 3 + n : n - 1; });
-      for (let k = 1; k < ids.length - 1; k++) idx.push(ids[0], ids[k], ids[k + 1]);
-    }
-  }
-  return { positions: v, indices: idx };
-}
-
-function parseGLB(buf) {
-  const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('Not a GLB file');
-  const jsonLen = dv.getUint32(12, true);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
-  const binStart = 20 + jsonLen + 8;
-  const read = (ai) => {
-    const a = json.accessors[ai], bv = json.bufferViews[a.bufferView];
-    const n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
-    const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType];
-    const off = binStart + (bv.byteOffset || 0) + (a.byteOffset || 0);
-    const stride = bv.byteStride || n * T.BYTES_PER_ELEMENT;
-    const out = new Array(a.count * n);
-    for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) {
-      const o = off + i * stride + k * T.BYTES_PER_ELEMENT;
-      out[i * n + k] = T === Float32Array ? dv.getFloat32(o, true) : T === Uint32Array ? dv.getUint32(o, true) : T === Uint16Array ? dv.getUint16(o, true) : dv.getUint8(o);
-    }
-    return out;
-  };
-  const positions = [], indices = [];
-  for (const mesh of json.meshes || []) for (const prim of mesh.primitives) {
-    if (prim.mode != null && prim.mode !== 4) continue;
-    const base = positions.length / 3;
-    const pos = read(prim.attributes.POSITION);
-    positions.push(...pos);
-    const ind = prim.indices != null ? read(prim.indices) : Array.from({ length: pos.length / 3 }, (_, i) => i);
-    for (const i of ind) indices.push(base + i);
-  }
-  return { positions, indices };
-}
+// OBJ / GLB readers live in ../mesh.js (shared with Point Cloud).
 
 const modelCache = new Map();
 function modelGeo(rng, detail, m) {
   let mesh = modelCache.get(m.url);
   if (!mesh) {
-    mesh = /\.glb$/i.test(m.name) || new Uint32Array(m.buffer.slice(0, 4))[0] === 0x46546c67
-      ? parseGLB(m.buffer) : parseOBJ(new TextDecoder().decode(m.buffer));
+    mesh = parseModel(m.buffer, m.name);
     modelCache.set(m.url, mesh);
   }
   const g = makeGeo();

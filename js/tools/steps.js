@@ -550,7 +550,8 @@ export function layout(P, env) {
   const covAt = (m, x0, y0, x1, y1) => (flip ? coverage(m, y0 / h, x0 / w, y1 / h, x1 / w) : coverage(m, x0 / w, y0 / h, x1 / w, y1 / h));
   const t = env.t || 0;
 
-  const { mask, status } = getMask(P, env);
+  // A tool can hand in its own source mask ({ data, mw, mh }, darkness = shape), e.g. Disaggregation.
+  const { mask, status } = env.mask ? { mask: env.mask, status: 'ok' } : getMask(P, env);
   const rng = mulberry32((P.seed | 0) * 9973 + 17);
   const B = Math.max(1, P.bands | 0);
   const C = Math.max(1, P.columns | 0);
